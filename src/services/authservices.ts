@@ -10,7 +10,9 @@ const BASE_URL = CONFIG.API_BASE_URL;
 export interface AuthUser {
   id: string;
   email: string;
+  emailVerified?: boolean;
   createdAt?: string;
+  onboardingCompleted?: boolean;
 }
 
 interface ApiErrorBody {
@@ -82,7 +84,7 @@ async function request<T>(
   return data as T;
 }
 
-async function authenticatedRequest<T>(
+export async function authenticatedRequest<T>(
   endpoint: string,
   method: string,
   body?: unknown
@@ -166,32 +168,13 @@ export const AuthService = {
   // SIGNUP
   async signup(email: string, password: string, confirmPassword: string) {
     const result = await request<{
-      email?: string;
-      otpExpiresInSeconds?: number;
-      otpRequired?: boolean;
-      session?: Session;
-      user?: AuthUser;
+      session: Session;
+      user: AuthUser;
+      onboardingCompleted: boolean;
     }>("/auth/signup", "POST", {
       email: email.trim().toLowerCase(),
       password,
       confirmPassword,
-    });
-
-    if (result.session) {
-      await tokenStorage.saveSession(result.session);
-    }
-
-    return result;
-  },
-
-  // SIGNUP OTP VERIFICATION
-  async verifySignup(email: string, code: string) {
-    const result = await request<{
-      session: Session;
-      user: AuthUser;
-    }>("/auth/signup/verify", "POST", {
-      email: email.trim().toLowerCase(),
-      code,
     });
 
     await tokenStorage.saveSession(result.session);
@@ -199,23 +182,15 @@ export const AuthService = {
   },
 
   // LOGIN
-  async login(email: string, password: string) {
-    const result = await request<{
-      otpRequired?: boolean;
-      email?: string;
-      otpExpiresInSeconds?: number;
-      session?: Session;
-      user?: AuthUser;
+  login(email: string, password: string) {
+    return request<{
+      otpRequired: boolean;
+      email: string;
+      otpExpiresInSeconds: number;
     }>("/auth/login", "POST", {
       email: email.trim().toLowerCase(),
       password,
     });
-
-    if (result.session) {
-      await tokenStorage.saveSession(result.session);
-    }
-
-    return result;
   },
 
   // LOGIN OTP VERIFICATION
@@ -223,6 +198,7 @@ export const AuthService = {
     const result = await request<{
       session: Session;
       user: AuthUser;
+      onboardingCompleted: boolean;
     }>("/auth/login/verify", "POST", {
       email: email.trim().toLowerCase(),
       code,
@@ -237,13 +213,32 @@ export const AuthService = {
     return this.login(email, password);
   },
 
-  // RESEND SIGNUP OTP: backend requires the original signup details
-  resendSignupOtp(
+  // FORGOT PASSWORD (always returns generic 200 message)
+  forgotPassword(email: string) {
+    return request<{ message?: string }>(
+      "/auth/password/forgot",
+      "POST",
+      { email: email.trim().toLowerCase() }
+    );
+  },
+
+  // RESET PASSWORD
+  resetPassword(
     email: string,
+    code: string,
     password: string,
     confirmPassword: string
   ) {
-    return this.signup(email, password, confirmPassword);
+    return request<{ message?: string }>(
+      "/auth/password/reset",
+      "POST",
+      {
+        email: email.trim().toLowerCase(),
+        code,
+        password,
+        confirmPassword,
+      }
+    );
   },
 
   // CURRENT USER
@@ -286,6 +281,7 @@ export const AuthService = {
     const result = await request<{
       session: Session;
       user: AuthUser;
+      onboardingCompleted: boolean;
     }>("/auth/biometric/login", "POST", {
       deviceId,
       challengeId,

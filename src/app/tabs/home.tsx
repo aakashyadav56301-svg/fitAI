@@ -28,9 +28,11 @@ import {
 
 import { useTheme } from "@/constants/themecontext";
 import {
-  profileStorage,
-  type UserProfile,
-} from "@/utils/profilestorage";
+  ProfileService,
+  type ProfileDetails,
+  type ProfileTargets,
+} from "@/services/profileservice";
+import { profileStorage } from "@/utils/profilestorage";
 
 const DAILY_CALORIES = 2000;
 const CONSUMED_CALORIES = 1250;
@@ -122,20 +124,46 @@ function SectionHeading({
 export default function HomeScreen() {
   const { colors } = useTheme();
   const [water, setWater] = useState(1250);
-  const [profile, setProfile] = useState<Partial<UserProfile> | null>(null);
+  const [details, setDetails] = useState<Partial<ProfileDetails> | null>(null);
+  const [targets, setTargets] = useState<ProfileTargets | null>(null);
+  const [activeEmail, setActiveEmail] = useState<string>("");
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
 
       const loadProfile = async () => {
-        const email = await profileStorage.getActiveEmail();
+        const email = (await profileStorage.getActiveEmail()) || "";
+        if (active) setActiveEmail(email);
+
+        // Try backend GET /profile first
+        try {
+          const response = await ProfileService.getProfile();
+          if (active) {
+            setDetails(response.details);
+            setTargets(response.targets);
+          }
+          if (email) {
+            await profileStorage.saveProfileResponse(email, response);
+          }
+          return;
+        } catch {
+          // Fall back to local cache if offline
+        }
+
         if (!email) {
-          if (active) setProfile(null);
+          if (active) {
+            setDetails(null);
+            setTargets(null);
+          }
           return;
         }
-        const saved = await profileStorage.getProfile(email);
-        if (active) setProfile(saved);
+
+        const cached = await profileStorage.getCachedProfile(email);
+        if (active) {
+          setDetails(cached?.details ?? null);
+          setTargets(cached?.targets ?? null);
+        }
       };
 
       loadProfile();
@@ -146,30 +174,33 @@ export default function HomeScreen() {
     }, [])
   );
 
-  const waterGoal = 2500;
+  const calorieGoal = targets?.calorieTarget ?? DAILY_CALORIES;
+  const waterGoal = targets?.waterMl ?? 2500;
   const waterProgress = Math.min(water / waterGoal, 1);
 
-  const firstName = profile?.name?.trim()
-    ? profile.name.trim().split(" ")[0]
+  const firstName = details?.fullName?.trim()
+    ? details.fullName.trim().split(" ")[0]
     : "Athlete";
 
-  const heightCm = profile?.heightCm;
-  const weightKg = profile?.weightKg;
+  const heightCm = details?.heightCm;
+  const weightKg = details?.weightKg;
   const bmi =
-    heightCm && weightKg && heightCm > 0 && weightKg > 0
+    targets?.bmi ??
+    (heightCm && weightKg && heightCm > 0 && weightKg > 0
       ? Number((weightKg / Math.pow(heightCm / 100, 2)).toFixed(1))
-      : null;
+      : null);
 
   const bmiCategory =
-    bmi === null
+    targets?.bmiCategory ??
+    (bmi === null
       ? ""
       : bmi < 18.5
         ? "Underweight"
         : bmi < 25
-          ? "Normal weight"
+          ? "Healthy"
           : bmi < 30
             ? "Overweight"
-            : "Obesity";
+            : "Obese");
 
   const bmiColor =
     bmi === null
@@ -241,7 +272,7 @@ export default function HomeScreen() {
               onPress={() =>
                 router.push({
                   pathname: "/auth/complete-profile",
-                  params: profile?.email ? { email: profile.email } : {},
+                  params: activeEmail ? { email: activeEmail } : {},
                 })
               }
               style={[styles.bmiUpdateBtn, { backgroundColor: colors.orange + "18" }]}
@@ -284,7 +315,7 @@ export default function HomeScreen() {
           <View style={styles.calorieContent}>
             <CalorieRing
               calories={CONSUMED_CALORIES}
-              goal={DAILY_CALORIES}
+              goal={calorieGoal}
               color={colors.orange}
               textColor={colors.text}
               mutedColor={colors.muted}
@@ -295,7 +326,7 @@ export default function HomeScreen() {
                 Remaining
               </Text>
               <Text style={[styles.remainingValue, { color: colors.text }]}>
-                {DAILY_CALORIES - CONSUMED_CALORIES}
+                {Math.max(0, calorieGoal - CONSUMED_CALORIES)}
               </Text>
               <Text style={[styles.kcalText, { color: colors.secondary }]}>
                 kcal left
@@ -306,7 +337,7 @@ export default function HomeScreen() {
                   style={[
                     styles.progressFill,
                     {
-                      width: `${(CONSUMED_CALORIES / DAILY_CALORIES) * 100}%`,
+                      width: `${Math.min(100, (CONSUMED_CALORIES / calorieGoal) * 100)}%`,
                       backgroundColor: colors.orange,
                     },
                   ]}
@@ -314,7 +345,10 @@ export default function HomeScreen() {
               </View>
 
               <Text style={[styles.goalText, { color: colors.secondary }]}>
-                Goal: {DAILY_CALORIES} kcal
+                Goal: {calorieGoal} kcal
+                {targets
+                  ? ` • P ${targets.proteinG}g / C ${targets.carbsG}g / F ${targets.fatG}g`
+                  : ""}
               </Text>
             </View>
           </View>

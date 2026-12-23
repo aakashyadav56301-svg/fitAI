@@ -5,6 +5,9 @@ import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Activity, Zap } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AuthService } from "@/services/authservices";
+import { tokenStorage } from "@/utils/tokenstorage";
+import { profileStorage } from "@/utils/profilestorage";
 
 const ONBOARDING_KEY = "@fittrack_onboarding_completed";
 
@@ -14,22 +17,49 @@ export default function SplashScreen() {
 
     const startApp = async () => {
       let completed = false;
+      let targetRoute:
+        | "/tabs/home"
+        | "/auth/complete-profile"
+        | "/auth/login"
+        | "/auth/onboarding" = "/auth/onboarding";
+      let routeParams: { email?: string } | undefined;
 
       try {
         const value = await AsyncStorage.getItem(ONBOARDING_KEY);
         completed = value === "true";
+
+        const session = await tokenStorage.getSession();
+        if (session) {
+          try {
+            const me = await AuthService.getMe();
+            await profileStorage.setActiveEmail(me.email);
+
+            if (me.onboardingCompleted) {
+              targetRoute = "/tabs/home";
+            } else {
+              targetRoute = "/auth/complete-profile";
+              routeParams = { email: me.email };
+            }
+          } catch {
+            // Session expired or unreachable — fall back to login/onboarding.
+            targetRoute = completed ? "/auth/login" : "/auth/onboarding";
+          }
+        } else {
+          targetRoute = completed ? "/auth/login" : "/auth/onboarding";
+        }
       } catch (error) {
-        console.log("Onboarding storage error:", error);
+        console.log("Startup routing error:", error);
+        targetRoute = completed ? "/auth/login" : "/auth/onboarding";
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 1800));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
 
       if (!active) return;
 
-      if (completed) {
-        router.replace("/auth/login");
+      if (routeParams) {
+        router.replace({ pathname: targetRoute, params: routeParams });
       } else {
-        router.replace("/auth/onboarding");
+        router.replace(targetRoute);
       }
     };
 

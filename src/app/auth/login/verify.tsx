@@ -116,18 +116,18 @@ export default function LoginVerifyScreen() {
       setIsVerifying(true);
       setErrorMessage("");
 
-      await AuthService.verifyLogin(email, code);
+      const result = await AuthService.verifyLogin(email, code);
+      const userEmail = result.user.email || email;
 
-      await profileStorage.setActiveEmail(email);
-      const isComplete = await profileStorage.isProfileComplete(email);
+      await profileStorage.setActiveEmail(userEmail);
       authDraft.clearLogin();
 
-      if (isComplete) {
+      if (result.onboardingCompleted) {
         router.replace("/tabs/home");
       } else {
         router.replace({
           pathname: "/auth/complete-profile",
-          params: { email },
+          params: { email: userEmail },
         });
       }
     } catch (error) {

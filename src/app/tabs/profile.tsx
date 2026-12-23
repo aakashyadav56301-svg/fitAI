@@ -10,43 +10,86 @@ import {
 import { useTheme } from "@/constants/themecontext";
 import type { ThemePreference } from "@/constants/theme";
 import {
-  profileStorage,
-  type UserProfile,
+  ProfileService,
+  type ProfileDetails,
+  type ProfileTargets,
   type FitnessGoal,
   type ActivityLevel,
-} from "@/utils/profilestorage";
+  type DietPreference,
+  type ExperienceLevel,
+} from "@/services/profileservice";
+import { profileStorage } from "@/utils/profilestorage";
 import { AuthService } from "@/services/authservices";
 
 const GOAL_LABELS: Record<FitnessGoal, string> = {
-  lose_weight: "Lose Weight",
+  lose_fat: "Lose Fat",
   build_muscle: "Build Muscle",
-  stay_fit: "Stay Fit",
-  improve_endurance: "Improve Endurance",
+  maintain: "Maintain",
+  get_fitter: "Get Fitter",
 };
 
 const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
   sedentary: "Sedentary",
-  lightly_active: "Lightly Active",
-  moderately_active: "Moderately Active",
+  light: "Light",
+  moderate: "Moderate",
   very_active: "Very Active",
+};
+
+const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
+  beginner: "Beginner",
+  intermediate: "Intermediate",
+  advanced: "Advanced",
+};
+
+const DIET_LABELS: Record<DietPreference, string> = {
+  vegetarian: "Vegetarian",
+  eggetarian: "Eggetarian",
+  non_vegetarian: "Non-Vegetarian",
+  vegan: "Vegan",
+  no_preference: "No Preference",
 };
 
 export default function ProfileScreen() {
   const { colors, theme, setTheme } = useTheme();
-  const [profile, setProfile] = useState<Partial<UserProfile> | null>(null);
+  const [email, setEmail] = useState("");
+  const [details, setDetails] = useState<Partial<ProfileDetails> | null>(null);
+  const [targets, setTargets] = useState<ProfileTargets | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
 
       const loadProfile = async () => {
-        const email = await profileStorage.getActiveEmail();
-        if (!email) {
-          if (active) setProfile(null);
+        const activeEmail = (await profileStorage.getActiveEmail()) || "";
+        if (active) setEmail(activeEmail);
+
+        try {
+          const response = await ProfileService.getProfile();
+          if (active) {
+            setDetails(response.details);
+            setTargets(response.targets);
+          }
+          if (activeEmail) {
+            await profileStorage.saveProfileResponse(activeEmail, response);
+          }
+          return;
+        } catch {
+          // Fall back to local cache
+        }
+
+        if (!activeEmail) {
+          if (active) {
+            setDetails(null);
+            setTargets(null);
+          }
           return;
         }
-        const saved = await profileStorage.getProfile(email);
-        if (active) setProfile(saved);
+
+        const cached = await profileStorage.getCachedProfile(activeEmail);
+        if (active) {
+          setDetails(cached?.details ?? null);
+          setTargets(cached?.targets ?? null);
+        }
       };
 
       loadProfile();
@@ -58,16 +101,17 @@ export default function ProfileScreen() {
   );
 
   const bmi =
-    profile?.heightCm && profile?.weightKg
+    targets?.bmi ??
+    (details?.heightCm && details?.weightKg
       ? Number(
-          (profile.weightKg / Math.pow(profile.heightCm / 100, 2)).toFixed(1)
+          (details.weightKg / Math.pow(details.heightCm / 100, 2)).toFixed(1)
         )
-      : null;
+      : null);
 
   const handleEditProfile = () => {
     router.push({
       pathname: "/auth/complete-profile",
-      params: profile?.email ? { email: profile.email } : {},
+      params: email ? { email } : {},
     });
   };
 
@@ -116,10 +160,10 @@ export default function ProfileScreen() {
             <UserRound size={35} color={colors.orange} />
           </View>
           <Text style={[s.name, { color: colors.text }]}>
-            {profile?.name || "Fitness Enthusiast"}
+            {details?.fullName || "Fitness Enthusiast"}
           </Text>
           <Text style={[s.email, { color: colors.secondary }]}>
-            {profile?.email || "Welcome to FitTrack"}
+            {email || "Welcome to FitTrack"}
           </Text>
           <View style={s.profileActions}>
             <View style={[s.memberBadge, { backgroundColor: colors.orange + "18" }]}>
@@ -138,9 +182,9 @@ export default function ProfileScreen() {
         <Text style={[s.section, { color: colors.text }]}>Body Stats</Text>
         <View style={s.stats}>
           {[
-            { value: profile?.heightCm ? `${profile.heightCm} cm` : "—", label: "Height" },
-            { value: profile?.weightKg ? `${profile.weightKg} kg` : "—", label: "Weight" },
-            { value: bmi !== null ? String(bmi) : "—", label: "BMI" },
+            { value: details?.heightCm ? `${details.heightCm} cm` : "—", label: "Height" },
+            { value: details?.weightKg ? `${details.weightKg} kg` : "—", label: "Weight" },
+            { value: bmi !== null ? String(bmi) : "—", label: targets?.bmiCategory || "BMI" },
           ].map((item) => (
             <View key={item.label} style={[s.stat, { backgroundColor: colors.card }]}>
               <Text style={[s.statValue, { color: colors.orange }]}>{item.value}</Text>
@@ -149,26 +193,53 @@ export default function ProfileScreen() {
           ))}
         </View>
 
+        {targets ? (
+          <View style={s.stats}>
+            {[
+              { value: `${targets.calorieTarget}`, label: "kcal / day" },
+              { value: `${targets.proteinG}g`, label: "Protein" },
+              { value: `${(targets.waterMl / 1000).toFixed(1)}L`, label: "Water" },
+            ].map((item) => (
+              <View key={item.label} style={[s.stat, { backgroundColor: colors.card }]}>
+                <Text style={[s.statValue, { color: colors.green }]}>{item.value}</Text>
+                <Text style={[s.statLabel, { color: colors.secondary }]}>{item.label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         <View style={[s.detailsCard, { backgroundColor: colors.card }]}>
           {[
-            { label: "Age", value: profile?.age ? `${profile.age} yrs` : "Not set" },
+            { label: "Age", value: details?.age ? `${details.age} yrs` : "Not set" },
             {
               label: "Gender",
-              value: profile?.gender
-                ? profile.gender.charAt(0).toUpperCase() + profile.gender.slice(1)
+              value: details?.gender
+                ? details.gender.charAt(0).toUpperCase() + details.gender.slice(1)
                 : "Not set",
             },
             {
               label: "Target Weight",
-              value: profile?.targetWeightKg ? `${profile.targetWeightKg} kg` : "Not set",
+              value: details?.targetWeightKg ? `${details.targetWeightKg} kg` : "Not set",
             },
             {
               label: "Goal",
-              value: profile?.fitnessGoal ? GOAL_LABELS[profile.fitnessGoal] : "Not set",
+              value: details?.goal ? GOAL_LABELS[details.goal] : "Not set",
             },
             {
               label: "Activity Level",
-              value: profile?.activityLevel ? ACTIVITY_LABELS[profile.activityLevel] : "Not set",
+              value: details?.activityLevel ? ACTIVITY_LABELS[details.activityLevel] : "Not set",
+            },
+            {
+              label: "Experience",
+              value: details?.experience ? EXPERIENCE_LABELS[details.experience] : "Not set",
+            },
+            {
+              label: "Workout Days",
+              value: details?.daysPerWeek ? `${details.daysPerWeek} days / week` : "Not set",
+            },
+            {
+              label: "Diet",
+              value: details?.dietPreference ? DIET_LABELS[details.dietPreference] : "Not set",
             },
           ].map((item, idx, arr) => (
             <View

@@ -1,30 +1,28 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type {
+  ProfileDetails,
+  ProfileTargets,
+  ProfileResponse,
+} from "@/services/profileservice";
 
-export type Gender = "male" | "female" | "other";
+export type {
+  Gender,
+  FitnessGoal,
+  ActivityLevel,
+  PreferredWorkoutTime,
+  ExperienceLevel,
+  WorkoutLocation,
+  DietPreference,
+  ProfileDetails,
+  ProfileTargets,
+  ProfileResponse,
+} from "@/services/profileservice";
 
-export type FitnessGoal =
-  | "lose_weight"
-  | "build_muscle"
-  | "stay_fit"
-  | "improve_endurance";
-
-export type ActivityLevel =
-  | "sedentary"
-  | "lightly_active"
-  | "moderately_active"
-  | "very_active";
-
-export interface UserProfile {
+export interface CachedProfile {
   email: string;
-  name: string;
-  age: number;
-  gender: Gender;
-  heightCm: number;
-  weightKg: number;
-  targetWeightKg: number;
-  fitnessGoal: FitnessGoal;
-  activityLevel: ActivityLevel;
-  completedAt: string;
+  details: Partial<ProfileDetails> | null;
+  targets: ProfileTargets | null;
+  onboardingCompleted: boolean;
 }
 
 const ACTIVE_EMAIL_KEY = "@fittrack_active_email";
@@ -44,53 +42,52 @@ export const profileStorage = {
     await AsyncStorage.removeItem(ACTIVE_EMAIL_KEY);
   },
 
-  async saveBasicInfo(email: string, name: string): Promise<void> {
+  async saveBasicInfo(email: string, fullName: string): Promise<void> {
     const cleanEmail = email.trim().toLowerCase();
-    const existing = await this.getProfile(cleanEmail);
+    const existing = await this.getCachedProfile(cleanEmail);
 
-    const updated: Partial<UserProfile> = {
-      ...existing,
+    const updated: CachedProfile = {
       email: cleanEmail,
-      name: name.trim(),
+      details: {
+        ...(existing?.details ?? {}),
+        fullName: fullName.trim(),
+      },
+      targets: existing?.targets ?? null,
+      onboardingCompleted: existing?.onboardingCompleted ?? false,
     };
 
     await AsyncStorage.setItem(profileKey(cleanEmail), JSON.stringify(updated));
-  },
-
-  async saveProfile(profile: UserProfile): Promise<void> {
-    const cleanEmail = profile.email.trim().toLowerCase();
-    const data: UserProfile = {
-      ...profile,
-      email: cleanEmail,
-      name: profile.name.trim(),
-    };
-
-    await AsyncStorage.setItem(profileKey(cleanEmail), JSON.stringify(data));
     await this.setActiveEmail(cleanEmail);
   },
 
-  async getProfile(email: string): Promise<Partial<UserProfile> | null> {
+  async saveProfileResponse(
+    email: string,
+    response: ProfileResponse
+  ): Promise<void> {
+    const cleanEmail = email.trim().toLowerCase();
+    const updated: CachedProfile = {
+      email: cleanEmail,
+      details: response.details,
+      targets: response.targets,
+      onboardingCompleted: response.onboardingCompleted,
+    };
+
+    await AsyncStorage.setItem(profileKey(cleanEmail), JSON.stringify(updated));
+    await this.setActiveEmail(cleanEmail);
+  },
+
+  async getCachedProfile(email: string): Promise<CachedProfile | null> {
     try {
       const raw = await AsyncStorage.getItem(profileKey(email));
       if (!raw) return null;
-      return JSON.parse(raw) as Partial<UserProfile>;
+      return JSON.parse(raw) as CachedProfile;
     } catch {
       return null;
     }
   },
 
   async isProfileComplete(email: string): Promise<boolean> {
-    const profile = await this.getProfile(email);
-    if (!profile) return false;
-
-    return Boolean(
-      profile.completedAt &&
-        profile.age &&
-        profile.gender &&
-        profile.heightCm &&
-        profile.weightKg &&
-        profile.fitnessGoal &&
-        profile.activityLevel
-    );
+    const cached = await this.getCachedProfile(email);
+    return Boolean(cached?.onboardingCompleted);
   },
 };

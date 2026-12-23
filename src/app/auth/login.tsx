@@ -12,13 +12,19 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import Animated, { FadeInDown, FadeInUp, ZoomIn } from "react-native-reanimated";
 import {
   Mail,
   Lock,
   Eye,
   EyeOff,
-  LogIn,
   ArrowRight,
+  Dumbbell,
+  Flame,
+  Activity,
+  Zap,
+  ScanFace,
+  Utensils,
 } from "lucide-react-native";
 import { router } from "expo-router";
 
@@ -28,12 +34,15 @@ import { authDraft } from "@/utils/authdraft";
 import { profileStorage } from "@/utils/profilestorage";
 
 export default function LoginScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [focusedField, setFocusedField] = useState<"email" | "password" | null>(
+    null
+  );
   const [errors, setErrors] = useState({
     email: "",
     password: "",
@@ -172,155 +181,273 @@ export default function LoginScreen() {
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.logoContainer}>
-          <LinearGradient
-            colors={["#FF8A3D", "#F4511E"]}
-            style={styles.logo}
-          >
-            <LogIn size={31} color="#FFFFFF" />
-          </LinearGradient>
+        {/* Decorative top background accents */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.glowOrb,
+            { backgroundColor: colors.orange + (isDark ? "18" : "12") },
+          ]}
+        />
 
-          <Text style={[styles.brandName, { color: colors.text }]}>
-            FitTrack
-          </Text>
-        </View>
+        {/* Animated Brand Header */}
+        <Animated.View
+          entering={ZoomIn.duration(480).springify()}
+          style={styles.logoContainer}
+        >
+          <View style={styles.logoStage}>
+            <View
+              style={[
+                styles.floatingBadgeLeft,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Dumbbell size={16} color={colors.orange} strokeWidth={2.2} />
+            </View>
 
-        <View style={styles.headingContainer}>
-          <Text style={[styles.heading, { color: colors.text }]}>
-            Welcome Back
-          </Text>
+            <LinearGradient
+              colors={["#FF974A", "#F4511E"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.logo}
+            >
+              <Activity size={36} color="#FFFFFF" strokeWidth={2.4} />
+              <View style={styles.zapBadge}>
+                <Zap size={12} color="#FFFFFF" fill="#FFFFFF" />
+              </View>
+            </LinearGradient>
 
-          <Text style={[styles.subHeading, { color: colors.secondary }]}>
-            Log in to continue your fitness journey.
-          </Text>
-        </View>
-
-        <View style={styles.fieldContainer}>
-          <Text style={[styles.label, { color: colors.text }]}>
-            Email Address
-          </Text>
-
-          <View
-            style={[
-              styles.inputContainer,
-              {
-                backgroundColor: colors.input,
-                borderColor: errors.email ? colors.danger : colors.border,
-              },
-            ]}
-          >
-            <Mail size={20} color={colors.secondary} />
-
-            <TextInput
-              style={[styles.input, { color: colors.text }]}
-              placeholder="Enter your email"
-              placeholderTextColor={colors.secondary}
-              value={email}
-              onChangeText={(value) => {
-                setEmail(value);
-                clearFieldError("email");
-              }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!isLoading}
-              returnKeyType="next"
-            />
+            <View
+              style={[
+                styles.floatingBadgeRight,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Flame size={16} color={colors.orange} strokeWidth={2.2} />
+            </View>
           </View>
 
-          {!!errors.email && (
-            <Text style={styles.errorText}>{errors.email}</Text>
-          )}
-        </View>
-
-        <View style={styles.fieldContainer}>
-          <Text style={[styles.label, { color: colors.text }]}>
-            Password
+          <Text style={[styles.brandName, { color: colors.text }]}>
+            FIT<Text style={{ color: colors.orange }}>TRACK</Text>
           </Text>
+          <Text style={[styles.tagline, { color: colors.secondary }]}>
+            TRAIN SMARTER • LIVE STRONGER
+          </Text>
+        </Animated.View>
 
-          <View
-            style={[
-              styles.inputContainer,
-              {
-                backgroundColor: colors.input,
-                borderColor: errors.password ? colors.danger : colors.border,
-              },
-            ]}
+        {/* Fitness Feature Pills */}
+        <Animated.View
+          entering={FadeInDown.delay(120).duration(420)}
+          style={styles.pillRow}
+        >
+          {[
+            { icon: Dumbbell, label: "Workouts" },
+            { icon: ScanFace, label: "AI Posture" },
+            { icon: Utensils, label: "Smart Diet" },
+          ].map(({ icon: Icon, label }) => (
+            <View
+              key={label}
+              style={[
+                styles.featurePill,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Icon size={13} color={colors.orange} strokeWidth={2.2} />
+              <Text style={[styles.featurePillText, { color: colors.text }]}>
+                {label}
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
+
+        {/* Main Form Card */}
+        <Animated.View
+          entering={FadeInUp.delay(200).duration(460)}
+          style={[
+            styles.formCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <View style={styles.headingContainer}>
+            <Text style={[styles.heading, { color: colors.text }]}>
+              Welcome Back
+            </Text>
+            <Text style={[styles.subHeading, { color: colors.secondary }]}>
+              Sign in to pick up your streak and daily goals.
+            </Text>
+          </View>
+
+          {/* Email */}
+          <View style={styles.fieldContainer}>
+            <Text style={[styles.label, { color: colors.text }]}>
+              Email Address
+            </Text>
+
+            <View
+              style={[
+                styles.inputContainer,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: errors.email
+                    ? colors.danger
+                    : focusedField === "email"
+                      ? colors.orange
+                      : colors.border,
+                },
+              ]}
+            >
+              <Mail
+                size={19}
+                color={
+                  focusedField === "email" ? colors.orange : colors.secondary
+                }
+              />
+
+              <TextInput
+                style={[styles.input, { color: colors.text }]}
+                placeholder="you@example.com"
+                placeholderTextColor={colors.secondary}
+                value={email}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  clearFieldError("email");
+                }}
+                onFocus={() => setFocusedField("email")}
+                onBlur={() => setFocusedField(null)}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isLoading}
+                returnKeyType="next"
+              />
+            </View>
+
+            {!!errors.email && (
+              <Text style={styles.errorText}>{errors.email}</Text>
+            )}
+          </View>
+
+          {/* Password */}
+          <View style={styles.fieldContainer}>
+            <Text style={[styles.label, { color: colors.text }]}>Password</Text>
+
+            <View
+              style={[
+                styles.inputContainer,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: errors.password
+                    ? colors.danger
+                    : focusedField === "password"
+                      ? colors.orange
+                      : colors.border,
+                },
+              ]}
+            >
+              <Lock
+                size={19}
+                color={
+                  focusedField === "password" ? colors.orange : colors.secondary
+                }
+              />
+
+              <TextInput
+                style={[styles.input, { color: colors.text }]}
+                placeholder="Enter your password"
+                placeholderTextColor={colors.secondary}
+                value={password}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  clearFieldError("password");
+                }}
+                onFocus={() => setFocusedField("password")}
+                onBlur={() => setFocusedField(null)}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                editable={!isLoading}
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+              />
+
+              <TouchableOpacity
+                onPress={() => setShowPassword((previous) => !previous)}
+                disabled={isLoading}
+                hitSlop={8}
+              >
+                {showPassword ? (
+                  <EyeOff size={19} color={colors.secondary} />
+                ) : (
+                  <Eye size={19} color={colors.secondary} />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {!!errors.password && (
+              <Text style={styles.errorText}>{errors.password}</Text>
+            )}
+          </View>
+
+          {/* Login CTA */}
+          <TouchableOpacity
+            activeOpacity={0.86}
+            onPress={handleLogin}
+            disabled={isLoading}
+            style={styles.buttonWrapper}
           >
-            <Lock size={20} color={colors.secondary} />
+            <LinearGradient
+              colors={["#FF974A", "#F4511E"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.loginButton}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Text style={styles.loginButtonText}>Continue</Text>
+                  <ArrowRight size={20} color="#FFFFFF" />
+                </>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
 
-            <TextInput
-              style={[styles.input, { color: colors.text }]}
-              placeholder="Enter your password"
-              placeholderTextColor={colors.secondary}
-              value={password}
-              onChangeText={(value) => {
-                setPassword(value);
-                clearFieldError("password");
-              }}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              editable={!isLoading}
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
-            />
+        {/* Sign Up Link */}
+        <Animated.View
+          entering={FadeInUp.delay(320).duration(420)}
+          style={styles.bottomArea}
+        >
+          <View style={styles.signupContainer}>
+            <Text style={{ color: colors.secondary, fontSize: 14 }}>
+              Don&apos;t have an account?{" "}
+            </Text>
 
             <TouchableOpacity
-              onPress={() => setShowPassword((previous) => !previous)}
+              onPress={() => router.push("/auth/signup")}
               disabled={isLoading}
             >
-              {showPassword ? (
-                <EyeOff size={20} color={colors.secondary} />
-              ) : (
-                <Eye size={20} color={colors.secondary} />
-              )}
+              <Text style={[styles.signupText, { color: colors.orange }]}>
+                Sign Up
+              </Text>
             </TouchableOpacity>
           </View>
 
-          {!!errors.password && (
-            <Text style={styles.errorText}>{errors.password}</Text>
-          )}
-        </View>
-
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={handleLogin}
-          disabled={isLoading}
-          style={styles.buttonWrapper}
-        >
-          <LinearGradient
-            colors={["#FF8A3D", "#F4511E"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.loginButton}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <>
-                <Text style={styles.loginButtonText}>Continue</Text>
-                <ArrowRight size={20} color="#FFFFFF" />
-              </>
-            )}
-          </LinearGradient>
-        </TouchableOpacity>
-
-        <View style={styles.signupContainer}>
-          <Text style={{ color: colors.secondary }}>
-            Don&apos;t have an account?{" "}
+          <Text style={[styles.footerText, { color: colors.secondary }]}>
+            A 6-digit verification code will be sent to your email.
           </Text>
-
-          <TouchableOpacity
-            onPress={() => router.push("/auth/signup")}
-            disabled={isLoading}
-          >
-            <Text style={styles.signupText}>Sign Up</Text>
-          </TouchableOpacity>
-        </View>
-
-        <Text style={[styles.footerText, { color: colors.secondary }]}>
-          A 6-digit verification code will be sent to your email.
-        </Text>
+        </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -333,55 +460,140 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 25,
-    paddingTop: Platform.OS === "ios" ? 60 : 45,
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === "ios" ? 64 : 48,
     paddingBottom: 100,
+  },
+  glowOrb: {
+    position: "absolute",
+    top: -90,
+    alignSelf: "center",
+    width: 300,
+    height: 300,
+    borderRadius: 150,
   },
   logoContainer: {
     alignItems: "center",
-    marginBottom: 28,
+    marginBottom: 18,
+  },
+  logoStage: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+    marginBottom: 14,
   },
   logo: {
-    width: 65,
-    height: 65,
-    borderRadius: 22,
+    width: 78,
+    height: 78,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 8,
+    shadowColor: "#F4511E",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+  },
+  zapBadge: {
+    position: "absolute",
+    bottom: 10,
+    right: 10,
+    width: 22,
+    height: 22,
+    borderRadius: 8,
+    backgroundColor: "#171717CC",
     alignItems: "center",
     justifyContent: "center",
   },
-  brandName: {
-    fontSize: 21,
-    fontWeight: "800",
-    marginTop: 10,
-  },
-  headingContainer: {
-    marginBottom: 30,
-  },
-  heading: {
-    fontSize: 30,
-    fontWeight: "800",
-    letterSpacing: -0.8,
-  },
-  subHeading: {
-    fontSize: 14,
-    marginTop: 8,
-    lineHeight: 21,
-  },
-  fieldContainer: {
-    marginBottom: 21,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "700",
-    marginBottom: 9,
-  },
-  inputContainer: {
-    height: 57,
-    borderRadius: 15,
+  floatingBadgeLeft: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    transform: [{ rotate: "-10deg" }],
+  },
+  floatingBadgeRight: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    transform: [{ rotate: "10deg" }],
+  },
+  brandName: {
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: 3,
+  },
+  tagline: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 2.2,
+    marginTop: 5,
+  },
+  pillRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 22,
+    flexWrap: "wrap",
+  },
+  featurePill: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 15,
-    gap: 12,
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  featurePillText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  formCard: {
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 22,
+    elevation: 4,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+  },
+  headingContainer: {
+    marginBottom: 22,
+  },
+  heading: {
+    fontSize: 26,
+    fontWeight: "800",
+    letterSpacing: -0.6,
+  },
+  subHeading: {
+    fontSize: 13,
+    marginTop: 6,
+    lineHeight: 20,
+  },
+  fieldContainer: {
+    marginBottom: 18,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  inputContainer: {
+    height: 55,
+    borderRadius: 15,
+    borderWidth: 1.4,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    gap: 11,
   },
   input: {
     flex: 1,
@@ -394,38 +606,38 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   buttonWrapper: {
-    marginTop: 13,
+    marginTop: 8,
     borderRadius: 16,
     overflow: "hidden",
-    elevation: 4,
+    elevation: 5,
     shadowColor: "#F4511E",
-    shadowOffset: {
-      width: 0,
-      height: 5,
-    },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
   },
   loginButton: {
-    height: 58,
+    height: 56,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
+    gap: 10,
   },
   loginButtonText: {
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "800",
+    letterSpacing: 0.3,
+  },
+  bottomArea: {
+    marginTop: 24,
+    alignItems: "center",
   },
   signupContainer: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    marginTop: 27,
   },
   signupText: {
-    color: "#F46A2A",
     fontSize: 14,
     fontWeight: "800",
   },
@@ -433,7 +645,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 11,
     lineHeight: 17,
-    marginTop: 28,
-    paddingHorizontal: 8,
+    marginTop: 14,
+    paddingHorizontal: 12,
   },
 });
