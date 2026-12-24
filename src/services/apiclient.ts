@@ -1,6 +1,7 @@
-import { tokenStorage } from "@/utils/tokenstorage";
+import { CONFIG } from "@/constants/config";
+import { authenticatedRequest } from "@/services/authservices";
 
-export const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "";
+export const BASE_URL = CONFIG.API_BASE_URL;
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -16,15 +17,10 @@ export async function apiGet<T>(path: string, params: Params = {}): Promise<T> {
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
     .join("&");
 
-  // Assumes the session has an accessToken field
-  const session = await tokenStorage.getSession();
-  const res = await fetch(`${BASE_URL}${path}${query ? `?${query}` : ""}`, {
-    headers: { Authorization: `Bearer ${session?.accessToken}` },
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    const code = body?.code ?? body?.error?.code;
-    throw new ApiError(res.status, body?.message ?? `Request failed (${res.status})`, code);
+  try {
+    return await authenticatedRequest<T>(`${path}${query ? `?${query}` : ""}`, "GET");
+  } catch (error) {
+    const e = error as Error & { status?: number; code?: string };
+    throw new ApiError(e.status ?? 0, e.message ?? "Request failed", e.code);
   }
-  return body as T;
 }

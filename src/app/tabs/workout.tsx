@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
 } from "react-native";
@@ -9,23 +9,30 @@ import {
   Activity, Target,
 } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
+import { CatalogService, Exercise } from "@/services/catalogservices";
 
 const categories = ["All", "Strength", "Cardio", "Yoga", "HIIT"];
-
-const workouts = [
-  { title: "Full Body Strength", type: "Strength", duration: "35 min", calories: "280 kcal", level: "Intermediate", icon: "💪" },
-  { title: "Morning Cardio", type: "Cardio", duration: "25 min", calories: "210 kcal", level: "Beginner", icon: "🏃" },
-  { title: "Power HIIT", type: "HIIT", duration: "20 min", calories: "240 kcal", level: "Advanced", icon: "⚡" },
-  { title: "Relaxing Yoga", type: "Yoga", duration: "30 min", calories: "120 kcal", level: "Beginner", icon: "🧘" },
-];
 
 export default function WorkoutScreen() {
   const { colors } = useTheme();
   const [selected, setSelected] = useState("All");
+  const [workouts, setWorkouts] = useState<Exercise[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => {
+    setLoading(true);
+    setError(null);
+    CatalogService.recommended({ limit: 50, offset: 0 })
+      .then((page) => setWorkouts(page.items))
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => { load(); }, []);
 
   const filtered = selected === "All"
     ? workouts
-    : workouts.filter((item) => item.type === selected);
+    : workouts.filter((item) => item.category.toLowerCase() === selected.toLowerCase());
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
@@ -94,23 +101,25 @@ export default function WorkoutScreen() {
 
         <View style={s.sectionRow}>
           <Text style={[s.section, { color: colors.text }]}>Recommended</Text>
-          <Text style={{ color: colors.secondary, fontSize: 11 }}>{filtered.length} workouts</Text>
+          <Text style={{ color: colors.secondary, fontSize: 11 }}>{loading ? "Loading…" : `${filtered.length} workouts`}</Text>
         </View>
 
+        {error ? <TouchableOpacity onPress={load}><Text style={{ color: colors.orange, marginVertical: 14 }}>{error}. Tap to retry.</Text></TouchableOpacity> : null}
+        {!loading && !error && filtered.length === 0 ? <Text style={{ color: colors.secondary, marginVertical: 14 }}>No workouts found.</Text> : null}
         {filtered.map((workout) => (
-          <View key={workout.title} style={[s.workoutCard, { backgroundColor: colors.card }]}>
+          <View key={workout.id} style={[s.workoutCard, { backgroundColor: colors.card }]}>
             <View style={[s.workoutIcon, { backgroundColor: colors.orange + "20" }]}>
-              <Text style={{ fontSize: 29 }}>{workout.icon}</Text>
+              <Dumbbell color={colors.orange} size={26} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[s.workoutTitle, { color: colors.text }]}>{workout.title}</Text>
+              <Text style={[s.workoutTitle, { color: colors.text }]}>{workout.name}</Text>
               <Text style={[s.workoutMeta, { color: colors.secondary }]}>
-                {workout.duration}  •  {workout.calories}
+                {workout.category}  �  {workout.equipment ?? "No equipment"}
               </Text>
               <Text style={[s.level, { color: colors.orange }]}>{workout.level}</Text>
             </View>
             <TouchableOpacity
-              onPress={() => Alert.alert("Workout", `${workout.title} will be available when we build the exercise player.`)}
+              onPress={() => Alert.alert("Workout", `${workout.name} details are available in the exercise catalog.`)}
               style={[s.play, { backgroundColor: colors.orange }]}
             >
               <Play size={17} color="#FFFFFF" fill="#FFFFFF" />
