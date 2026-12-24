@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, Check } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
 import { CatalogList, Chips, Search } from "@/components/catelog";
 import { CatalogService, Nutrition, Recipe } from "@/services/catalogservices";
+import { clearMeals, dayKey, logMeal } from "@/utils/dailylog";
 
 const GOAL = { calories: 2000, proteinG: 120, carbsG: 220, fatG: 65 };
 const MACROS: [string, keyof Nutrition][] = [["Protein", "proteinG"], ["Carbs", "carbsG"], ["Fats", "fatG"]];
@@ -16,13 +18,24 @@ export default function DietScreen() {
   const [q, setQ] = useState("");
   const [logged, setLogged] = useState<Recipe[]>([]);
 
+  // Keep today's ticks after the app restarts
+  const storageKey = `@fittrack_logged_${dayKey()}`;
+  useEffect(() => {
+    AsyncStorage.getItem(storageKey).then((v) => v && setLogged(JSON.parse(v)));
+  }, [storageKey]);
+  const save = (list: Recipe[]) => {
+    setLogged(list);
+    AsyncStorage.setItem(storageKey, JSON.stringify(list));
+  };
+
   const total = (key: keyof Nutrition) =>
     Math.round(logged.reduce((sum, r) => sum + r.nutritionPerServing[key], 0));
 
-  const toggle = (recipe: Recipe) =>
-    setLogged((old) =>
-      old.some((r) => r.id === recipe.id) ? old.filter((r) => r.id !== recipe.id) : [...old, recipe]
-    );
+  const toggle = (recipe: Recipe) => {
+    const done = logged.some((r) => r.id === recipe.id);
+    logMeal(recipe.id, done ? null : recipe.nutritionPerServing.calories);
+    save(done ? logged.filter((r) => r.id !== recipe.id) : [...logged, recipe]);
+  };
 
   const bar = (value: number, goal: number, color: string) => (
     <View style={[s.track, { backgroundColor: colors.muted }]}>
@@ -50,7 +63,7 @@ export default function DietScreen() {
           </View>
         ))}
         {logged.length > 0 && (
-          <TouchableOpacity onPress={() => setLogged([])}>
+          <TouchableOpacity onPress={() => { save([]); clearMeals(); }}>
             <Text style={{ color: colors.orange, fontWeight: "700", marginTop: 14 }}>Reset</Text>
           </TouchableOpacity>
         )}

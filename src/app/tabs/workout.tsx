@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
@@ -114,7 +113,7 @@ export default function WorkoutScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[s.workoutTitle, { color: colors.text }]}>{workout.name}</Text>
               <Text style={[s.workoutMeta, { color: colors.secondary }]}>
-                {workout.category}  •  {workout.equipment ?? "No equipment"}
+                {workout.category}  ï¿½  {workout.equipment ?? "No equipment"}
               </Text>
               <Text style={[s.level, { color: colors.orange }]}>{workout.level}</Text>
             </View>
