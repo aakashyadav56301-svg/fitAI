@@ -12,6 +12,7 @@ import { WaterCard } from "@/components/watercard";
 import { WeeklyChart, type DayCalories } from "@/components/weeklychart";
 import { addWater, caloriesOf, dayKey, readLog } from "@/utils/dailylog";
 import { currentSlot, targetAt } from "@/utils/waterremainder";
+import { HomeHeader } from "@/components/homeheader";
 
 export default function HomeScreen() {
   const { colors } = useTheme();
@@ -103,24 +104,15 @@ export default function HomeScreen() {
   const title = { color: colors.text };
   const sub = { color: colors.secondary };
   const firstName = details?.fullName?.trim().split(" ")[0] || "Athlete";
+  const slot = currentSlot();
+const pendingWater =
+  water === null || slot < 0 ? 0 : Math.max(0, targetAt(waterGoal, slot) - water);
+
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}>
-        <FadeIn style={[s.row, { marginBottom: 20 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[s.eyebrow, { color: colors.orange }]}>YOUR FITNESS JOURNEY</Text>
-            <Text style={[s.heading, title]}>Hello, {firstName}!</Text>
-          </View>
-          {[
-            { Icon: ScanFace, label: "Posture check", to: "/tabs/posture" as const },
-            { Icon: UserRound, label: "Profile", to: "/tabs/profile" as const },
-          ].map(({ Icon, label, to }) => (
-            <PressableScale key={label} accessibilityLabel={label} onPress={() => router.push(to)} style={[s.round, raised, { backgroundColor: colors.card }]}>
-              <Icon size={22} color={colors.orange} />
-            </PressableScale>
-          ))}
-        </FadeIn>
+       <HomeHeader name={firstName} pending={pendingWater} />
 
         <FadeIn delay={80}>
           <View style={[s.card, raised, s.row, { backgroundColor: colors.orange }]}>

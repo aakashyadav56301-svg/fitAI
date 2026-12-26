@@ -1,127 +1,125 @@
-import React, { useEffect, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Plus, Check } from "lucide-react-native";
+import { router, useFocusEffect } from "expo-router";
+import { Check, Plus, RefreshCw } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
 import { CatalogList, Chips, Search } from "@/components/catelog";
-import { CatalogService, Nutrition, Recipe } from "@/services/catalogservices";
-import { clearMeals, dayKey, logMeal } from "@/utils/dailylog";
-
-const GOAL = { calories: 2000, proteinG: 120, carbsG: 220, fatG: 65 };
-const MACROS: [string, keyof Nutrition][] = [["Protein", "proteinG"], ["Carbs", "carbsG"], ["Fats", "fatG"]];
+import { CatalogService } from "@/services/catalogservices";
+import { api, today } from "@/services/planservice";
+import { FadeIn, PressableScale } from "@/components/animated";
+import { Button, Warnings } from "@/components/planui";
+import { clearMeals, logMeal } from "@/utils/dailylog";
+import { raised } from "@/utils/raised";
 
 export default function DietScreen() {
   const { colors } = useTheme();
-  const [tab, setTab] = useState("recipes");
-  const [meal, setMeal] = useState("all");
+  const [tab, setTab] = useState("my plan");
+  const [dash, setDash] = useState<any>(null);
+  const [plan, setPlan] = useState<any>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
   const [q, setQ] = useState("");
-  const [logged, setLogged] = useState<Recipe[]>([]);
 
-  // Keep today's ticks after the app restarts
-  const storageKey = `@fittrack_logged_${dayKey()}`;
-  useEffect(() => {
-    AsyncStorage.getItem(storageKey).then((v) => v && setLogged(JSON.parse(v)));
-  }, [storageKey]);
-  const save = (list: Recipe[]) => {
-    setLogged(list);
-    AsyncStorage.setItem(storageKey, JSON.stringify(list));
-  };
+  const load = useCallback(async () => {
+    const [d, p] = await Promise.all([api(`/dashboard/today?date=${today()}`), api("/plans/diet/current")]);
+    setDash(d);
+    setPlan(p.plan);
+    // Keeps the Home calorie card and weekly graph in step
+    const kcal = d.nutrition?.consumed?.calories ?? 0;
+    await clearMeals();
+    await logMeal("server", kcal);
+  }, []);
 
-  const total = (key: keyof Nutrition) =>
-    Math.round(logged.reduce((sum, r) => sum + r.nutritionPerServing[key], 0));
+  // Runs an action, then reloads
+  const run = useCallback(async (action?: () => Promise<unknown>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await action?.();
+      await load();
+    } catch (e: any) {
+      if (action) Alert.alert("Diet", e.message);
+      else setError(e.message);
+    }
+    setBusy(false);
+  }, [load]);
 
-  const toggle = (recipe: Recipe) => {
-    const done = logged.some((r) => r.id === recipe.id);
-    logMeal(recipe.id, done ? null : recipe.nutritionPerServing.calories);
-    save(done ? logged.filter((r) => r.id !== recipe.id) : [...logged, recipe]);
-  };
+  useFocusEffect(useCallback(() => { run(); }, [run]));
 
-  const bar = (value: number, goal: number, color: string) => (
-    <View style={[s.track, { backgroundColor: colors.muted }]}>
-      <View style={{ height: "100%", width: `${Math.min((value / goal) * 100, 100)}%`, backgroundColor: color }} />
-    </View>
-  );
+  const card = [s.card, raised, { backgroundColor: colors.card }];
+  const sub = { color: colors.secondary, fontSize: 12 };
+  const meals: any[] = dash?.nutrition?.meals ?? [];
 
   const header = (
     <View>
-      <Text style={[s.eyebrow, { color: colors.orange }]}>EAT WELL, LIVE WELL</Text>
       <Text style={[s.heading, { color: colors.text }]}>Nutrition</Text>
-
-      <View style={[s.card, { backgroundColor: colors.card }]}>
-        <Text style={[s.big, { color: colors.text }]}>{total("calories")} kcal</Text>
-        <Text style={{ color: colors.secondary, fontSize: 11 }}>
-          {Math.max(GOAL.calories - total("calories"), 0)} kcal remaining of {GOAL.calories}
-        </Text>
-        {bar(total("calories"), GOAL.calories, colors.orange)}
-        {MACROS.map(([name, key]) => (
-          <View key={key} style={{ marginTop: 14 }}>
-            <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>
-              {name}: {total(key)} / {GOAL[key]} g
-            </Text>
-            {bar(total(key), GOAL[key], key === "carbsG" ? "#3299E0" : key === "fatG" ? colors.green : colors.orange)}
-          </View>
-        ))}
-        {logged.length > 0 && (
-          <TouchableOpacity onPress={() => { save([]); clearMeals(); }}>
-            <Text style={{ color: colors.orange, fontWeight: "700", marginTop: 14 }}>Reset</Text>
-          </TouchableOpacity>
-        )}
+      <View style={[s.card, raised, { backgroundColor: colors.orange }]}>
+        <Text style={s.big}>{Math.round(dash?.nutrition?.consumed?.calories ?? 0)} kcal</Text>
+        <Text style={{ color: "#FFF" }}>Target: {dash?.targets?.calorieTarget ?? dash?.targets?.calories ?? "-"} kcal</Text>
       </View>
-
-      <Search value={q} onChange={setQ} />
-      <Chips options={["recipes", "foods"]} value={tab} onChange={setTab} />
-      {tab === "recipes" && (
-        <Chips options={["all", "breakfast", "lunch", "dinner", "snack"]} value={meal} onChange={setMeal} />
-      )}
+      <Chips options={["my plan", "recipes", "foods"]} value={tab} onChange={(v) => { setTab(v); setQ(""); }} />
+      {tab !== "my plan" && <Search value={q} onChange={setQ} />}
     </View>
+  );
+
+  const addButton = (body: object) => (
+    <PressableScale accessibilityLabel="Log" disabled={busy} onPress={() => run(() => api("/tracking/meals", "POST", { ...body, date: today() }))} style={[s.icon, { backgroundColor: colors.muted }]}>
+      <Plus color={colors.text} size={18} />
+    </PressableScale>
   );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top"]}>
       {tab === "recipes" ? (
-        <CatalogList
-          key="recipes"
-          type="recipe"
-          header={header}
-          fetcher={CatalogService.recipes}
-          params={{ q, mealType: meal === "all" ? undefined : meal, forMe: true }}
-          render={(r) => {
-            const done = logged.some((item) => item.id === r.id);
-            return {
-              title: r.title,
-              subtitle: `${r.nutritionPerServing.calories} kcal • ${r.nutritionPerServing.proteinG} g protein`,
-              image: r.imageUrl,
-              action: (
-                <TouchableOpacity
-                  onPress={() => toggle(r)}
-                  style={[s.check, { backgroundColor: done ? colors.green : colors.muted }]}
-                >
-                  {done ? <Check color="#FFFFFF" size={17} /> : <Plus color={colors.secondary} size={17} />}
-                </TouchableOpacity>
-              ),
-            };
-          }}
-        />
+        <CatalogList key="recipes" type="recipe" header={header} fetcher={CatalogService.recipes} params={{ q, forMe: true }}
+          render={(r) => ({ title: r.title, subtitle: `${r.nutritionPerServing.calories} kcal`, image: r.imageUrl, action: addButton({ recipeId: r.id, servings: 1, slot: r.mealType }) })} />
+      ) : tab === "foods" ? (
+        <CatalogList key="foods" type="food" header={header} fetcher={CatalogService.foods} params={{ q }}
+          render={(f) => ({ title: f.name, subtitle: "+ logs 100 g as a snack", action: addButton({ foodId: f.id, grams: 100, slot: "snack" }) })} />
       ) : (
-        <CatalogList
-          key="foods"
-          type="food"
-          header={header}
-          fetcher={CatalogService.foods}
-          params={{ q }}
-          render={(f) => ({ title: f.name, subtitle: f.per100g ? `${f.per100g.calories} kcal per 100 g` : "Tap for nutrition" })}
-        />
+        <ScrollView contentContainerStyle={{ padding: 16 }}>
+          {header}
+          {busy && <ActivityIndicator color={colors.orange} />}
+          {error ? <Button label={`${error}. Retry`} onPress={() => run()} /> : null}
+          <Warnings list={plan?.data?.warnings} />
+          {!busy && !error && !plan && <Button label="Generate my diet plan" onPress={() => run(() => api("/plans/generate", "POST", { types: ["diet"] }))} />}
+
+          {meals.map((m, i) => (
+            <FadeIn key={m.id} delay={i * 80}>
+              <PressableScale onPress={() => router.push({ pathname: "/details/id", params: { type: "recipe", id: m.recipeId } })} style={[card, s.row]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[sub, { textTransform: "capitalize" }]}>{m.slot}</Text>
+                  <Text style={[s.title, { color: colors.text }]}>{m.title}</Text>
+                  <Text style={sub}>{Math.round(m.nutrition?.calories ?? 0)} kcal • {m.servings} serving</Text>
+                </View>
+                {!m.logged && (
+                  <PressableScale accessibilityLabel="Swap meal" disabled={busy} onPress={() => run(() => api(`/plans/diet/meals/${m.id}/swap`, "POST", {}))} style={[s.icon, { backgroundColor: colors.muted }]}>
+                    <RefreshCw color={colors.text} size={17} />
+                  </PressableScale>
+                )}
+                <PressableScale
+                  accessibilityLabel={m.logged ? "Uncheck" : "Mark eaten"}
+                  disabled={busy}
+                  onPress={() => run(() => (m.logged ? api(`/tracking/meals/${m.logId}`, "DELETE") : api("/tracking/meals", "POST", { planItemId: m.id, date: today() })))}
+                  style={[s.icon, { backgroundColor: m.logged ? colors.green : colors.muted }]}
+                >
+                  <Check color={m.logged ? "#FFF" : colors.secondary} size={18} />
+                </PressableScale>
+              </PressableScale>
+            </FadeIn>
+          ))}
+        </ScrollView>
       )}
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
-  heading: { fontSize: 29, fontWeight: "900", marginTop: 5, marginBottom: 18 },
-  card: { borderRadius: 21, padding: 19, marginBottom: 12 },
-  big: { fontSize: 32, fontWeight: "900" },
-  track: { height: 8, borderRadius: 10, overflow: "hidden", marginTop: 8 },
-  check: { height: 30, width: 30, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  heading: { fontSize: 26, fontWeight: "900", marginBottom: 12 },
+  card: { padding: 14, borderRadius: 18, marginBottom: 10 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  big: { color: "#FFF", fontSize: 26, fontWeight: "900" },
+  title: { fontSize: 15, fontWeight: "800", marginVertical: 2 },
+  icon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" },
 });

@@ -1,162 +1,162 @@
-import React, { useEffect, useState } from "react";
-import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
-} from "react-native";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  Dumbbell, Flame, Clock3, Zap, Play, ChevronRight,
-  Activity, Target,
-} from "lucide-react-native";
+import { router, useFocusEffect } from "expo-router";
+import { Dumbbell, RefreshCw,Info } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
-import { CatalogService, Exercise } from "@/services/catalogservices";
-
-const categories = ["All", "Strength", "Cardio", "Yoga", "HIIT"];
+import { CatalogList, Chips, Search } from "@/components/catelog";
+import { CatalogService } from "@/services/catalogservices";
+import { api, today } from "@/services/planservice";
+import { FadeIn, PressableScale } from "@/components/animated";
+import { Button, Warnings } from "@/components/planui";
+import { raised } from "@/utils/raised";
+import { BodyScan } from "@/components/bodyscan";
 
 export default function WorkoutScreen() {
   const { colors } = useTheme();
-  const [selected, setSelected] = useState("All");
-  const [workouts, setWorkouts] = useState<Exercise[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState("my plan");
+  const [plan, setPlan] = useState<any>(null);
+  const [picked, setPicked] = useState("");
+  const [session, setSession] = useState<any>(null);
+  const [sets, setSets] = useState<Record<string, number>>({});
+  const [weights, setWeights] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(true);
+  const [q, setQ] = useState("");
+  const [focusId, setFocusId] = useState("");
+  const run = useCallback(async (action?: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action?.();
+      setPlan((await api("/plans/workout/current")).plan);
+    } catch (e: any) {
+      Alert.alert("Workout", e.message);
+    }
+    setBusy(false);
+  }, []);
 
-  const load = () => {
-    setLoading(true);
-    setError(null);
-    CatalogService.recommended({ limit: 50, offset: 0 })
-      .then((page) => setWorkouts(page.items))
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+  useFocusEffect(useCallback(() => { run(); }, [run]));
+
+  const days: any[] = plan?.data?.days ?? [];
+  const day = days.find((d) => String(d.day) === picked) ?? days[0];
+
+  const start = async (force = false) => {
+    setBusy(true);
+    try {
+      const res = await api("/tracking/workouts", "POST", { date: today(), day: day.day, force });
+      // A resumed session may already have sets
+      const full = await api(`/tracking/workouts/${res.session.id}`);
+      const count: Record<string, number> = {};
+      (full.sets ?? full.session?.sets ?? []).forEach((x: any) => { count[x.exerciseId] = (count[x.exerciseId] ?? 0) + 1; });
+      setSets(count);
+      setSession({ ...res.session, day: res.day });
+    } catch (e: any) {
+      if (e.code === "REST_DAY") {
+        Alert.alert("Rest day", "Start anyway?", [{ text: "No", style: "cancel" }, { text: "Start", onPress: () => start(true) }]);
+      } else Alert.alert("Workout", e.message);
+    }
+    setBusy(false);
   };
-  useEffect(() => { load(); }, []);
 
-  const filtered = selected === "All"
-    ? workouts
-    : workouts.filter((item) => item.category.toLowerCase() === selected.toLowerCase());
+  const logSet = (item: any) =>
+    run(async () => {
+      const setNumber = (sets[item.exerciseId] ?? 0) + 1;
+      await api(`/tracking/workouts/${session.id}/sets`, "POST", {
+        exerciseId: item.exerciseId,
+        planItemId: item.id,
+        setNumber,
+        reps: parseInt(item.reps, 10) || undefined,
+        weightKg: parseFloat(weights[item.id]) || undefined,
+        durationSeconds: item.holdSeconds ?? (item.durationMinutes ? item.durationMinutes * 60 : undefined),
+      });
+      setSets((old) => ({ ...old, [item.exerciseId]: setNumber }));
+    });
+
+  const finish = () =>
+    run(async () => {
+      await api(`/tracking/workouts/${session.id}/finish`, "POST", {});
+      setSession(null);
+      Alert.alert("Well done!", "Workout saved.");
+    });
+
+  const shown = session?.day ?? day;
+  const header = (
+    <View>
+      <Text style={[s.heading, { color: colors.text }]}>Workouts</Text>
+      <Chips options={["my plan", "exercises"]} value={tab} onChange={setTab} />
+    </View>
+  );
 
   return (
-    <SafeAreaView style={[s.container, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <Text style={[s.eyebrow, { color: colors.orange }]}>TRAIN SMARTER</Text>
-        <Text style={[s.heading, { color: colors.text }]}>Workouts</Text>
-        <Text style={[s.subtitle, { color: colors.secondary }]}>
-          Build strength. Improve every day.
-        </Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top"]}>
+      {tab === "exercises" ? (
+        <CatalogList type="exercise" header={<View>{header}<Search value={q} onChange={setQ} /></View>} fetcher={CatalogService.recommended} params={{ q }}
+          render={(e) => ({ title: e.name, subtitle: `${e.level} • ${e.equipment ?? "no equipment"}`, image: e.images?.[0] })} />
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          {header}
+          {busy && <ActivityIndicator color={colors.orange} />}
+          <Warnings list={plan?.data?.warnings} />
+          {!busy && !plan && <Button label="Generate my workout plan" onPress={() => run(() => api("/plans/generate", "POST", { types: ["workout"] }))} />}
 
-        <View style={[s.hero, { backgroundColor: colors.orange }]}>
-          <View style={s.heroTop}>
-            <View>
-              <Text style={s.heroLabel}>THIS WEEK</Text>
-              <Text style={s.heroTitle}>Keep pushing!</Text>
-              <Text style={s.heroSub}>You're building a great habit.</Text>
-            </View>
-            <Activity color="#FFFFFF" size={34} />
-          </View>
-          <View style={s.weekRow}>
-            {["M", "T", "W", "T", "F", "S", "S"].map((day, i) => (
-              <View key={i} style={s.dayColumn}>
-                <View style={[s.dayCircle, { backgroundColor: i < 4 ? "#FFFFFF" : "#FFFFFF40" }]}>
-                  {i < 4 ? <Zap size={15} color="#F07820" /> : null}
+          {!session && days.length > 0 && <Chips options={days.map((d) => String(d.day))} value={String(day.day)} onChange={setPicked} />}
+          {shown && (
+            <Text style={[s.title, { color: colors.text, marginVertical: 8 }]}>
+              {shown.focus ?? shown.type}{shown.estMinutes ? ` • ${shown.estMinutes} min` : ""}
+            </Text>
+          )}
+
+          {shown?.items?.length > 0 && (
+            <BodyScan
+              muscles={(shown.items.find((x: any) => x.id === focusId) ?? shown.items[0]).primaryMuscles}
+            />
+          )}
+
+          {shown?.items?.map((item: any, i: number) => (
+            <FadeIn key={item.id} delay={i * 60}>
+              <PressableScale onPress={() => setFocusId(item.id)} style={[s.card, raised, { backgroundColor: colors.card }]}>
+                <View style={s.row}>
+                  <Dumbbell color={colors.orange} size={22} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.title, { color: colors.text }]}>{item.name}</Text>
+                    <Text style={{ color: colors.secondary, fontSize: 12 }}>
+                      {item.sets ? `${item.sets} × ${item.reps ?? `${item.holdSeconds} s`}` : item.durationMinutes ? `${item.durationMinutes} min` : `${item.holdSeconds ?? "-"} s hold`}
+                    </Text>
+                  </View>
+                  <PressableScale
+                    accessibilityLabel="Exercise details"
+                    onPress={() => router.push({ pathname: "/details/id", params: { type: "exercise", id: item.exerciseId } })}
+                  >
+                    <Info color={colors.secondary} size={18} />
+                  </PressableScale>
+                  {!session && (
+                    <PressableScale accessibilityLabel="Swap exercise" disabled={busy} onPress={() => run(() => api(`/plans/workout/items/${item.id}/swap`, "POST", {}))}>
+                      <RefreshCw color={colors.secondary} size={18} />
+                    </PressableScale>
+                  )}
                 </View>
-                <Text style={s.dayText}>{day}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        <View style={s.stats}>
-          {[
-            { icon: Flame, value: "1,240", label: "Calories", color: colors.orange },
-            { icon: Clock3, value: "3.5 hrs", label: "Active time", color: colors.green },
-            { icon: Target, value: "4", label: "Workouts", color: "#3299E0" },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <View key={item.label} style={[s.stat, { backgroundColor: colors.card }]}>
-                <Icon color={item.color} size={20} />
-                <Text style={[s.statValue, { color: colors.text }]}>{item.value}</Text>
-                <Text style={[s.statLabel, { color: colors.secondary }]}>{item.label}</Text>
-              </View>
-            );
-          })}
-        </View>
-
-        <Text style={[s.section, { color: colors.text }]}>Categories</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.categoryScroll}>
-          {categories.map((category) => (
-            <TouchableOpacity
-              key={category}
-              onPress={() => setSelected(category)}
-              style={[
-                s.category,
-                { backgroundColor: selected === category ? colors.orange : colors.card },
-              ]}
-            >
-              <Text style={{ color: selected === category ? "#FFFFFF" : colors.text, fontWeight: "700" }}>
-                {category}
-              </Text>
-            </TouchableOpacity>
+                {session && (
+                  <View style={[s.row, { marginTop: 10 }]}>
+                    <TextInput placeholder="kg" placeholderTextColor={colors.secondary} keyboardType="decimal-pad" value={weights[item.id] ?? ""} onChangeText={(v) => setWeights((old) => ({ ...old, [item.id]: v }))} style={[s.input, { backgroundColor: colors.muted, color: colors.text }]} />
+                    <View style={{ flex: 1 }}>
+                      <Button disabled={busy} label={`Log set ${(sets[item.exerciseId] ?? 0) + 1}`} onPress={() => logSet(item)} />
+                    </View>
+                  </View>
+                )}
+              </PressableScale>
+            </FadeIn>
           ))}
+
+          {shown && (session ? <Button label="Finish workout" disabled={busy} onPress={finish} /> : <Button label="Start workout" disabled={busy} onPress={() => start()} />)}
         </ScrollView>
-
-        <View style={s.sectionRow}>
-          <Text style={[s.section, { color: colors.text }]}>Recommended</Text>
-          <Text style={{ color: colors.secondary, fontSize: 11 }}>{loading ? "Loading…" : `${filtered.length} workouts`}</Text>
-        </View>
-
-        {error ? <TouchableOpacity onPress={load}><Text style={{ color: colors.orange, marginVertical: 14 }}>{error}. Tap to retry.</Text></TouchableOpacity> : null}
-        {!loading && !error && filtered.length === 0 ? <Text style={{ color: colors.secondary, marginVertical: 14 }}>No workouts found.</Text> : null}
-        {filtered.map((workout) => (
-          <View key={workout.id} style={[s.workoutCard, { backgroundColor: colors.card }]}>
-            <View style={[s.workoutIcon, { backgroundColor: colors.orange + "20" }]}>
-              <Dumbbell color={colors.orange} size={26} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.workoutTitle, { color: colors.text }]}>{workout.name}</Text>
-              <Text style={[s.workoutMeta, { color: colors.secondary }]}>
-                {workout.category}  �  {workout.equipment ?? "No equipment"}
-              </Text>
-              <Text style={[s.level, { color: colors.orange }]}>{workout.level}</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => Alert.alert("Workout", `${workout.name} details are available in the exercise catalog.`)}
-              style={[s.play, { backgroundColor: colors.orange }]}
-            >
-              <Play size={17} color="#FFFFFF" fill="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        ))}
-      </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: 20, paddingBottom: 35 },
-  eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2 },
-  heading: { fontSize: 29, fontWeight: "900", marginTop: 5 },
-  subtitle: { fontSize: 13, marginTop: 5, marginBottom: 20 },
-  hero: { borderRadius: 22, padding: 19, marginBottom: 17 },
-  heroTop: { flexDirection: "row", justifyContent: "space-between" },
-  heroLabel: { color: "#FFFFFFCC", fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
-  heroTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", marginTop: 7 },
-  heroSub: { color: "#FFFFFFDD", fontSize: 11, marginTop: 5 },
-  weekRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 22 },
-  dayColumn: { alignItems: "center", gap: 6 },
-  dayCircle: { height: 31, width: 31, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  dayText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
-  stats: { flexDirection: "row", gap: 9, marginBottom: 24 },
-  stat: { flex: 1, borderRadius: 16, padding: 12 },
-  statValue: { fontSize: 15, fontWeight: "800", marginTop: 10 },
-  statLabel: { fontSize: 10, marginTop: 3 },
-  section: { fontSize: 18, fontWeight: "800", marginBottom: 13 },
-  categoryScroll: { marginBottom: 22 },
-  category: { paddingHorizontal: 17, paddingVertical: 10, borderRadius: 22, marginRight: 8 },
-  sectionRow: { flexDirection: "row", justifyContent: "space-between" },
-  workoutCard: { flexDirection: "row", alignItems: "center", padding: 14, borderRadius: 18, marginBottom: 11, gap: 12 },
-  workoutIcon: { height: 58, width: 58, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  workoutTitle: { fontSize: 13, fontWeight: "800" },
-  workoutMeta: { fontSize: 10, marginTop: 5 },
-  level: { fontSize: 10, fontWeight: "700", marginTop: 6 },
-  play: { height: 39, width: 39, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  heading: { fontSize: 26, fontWeight: "900", marginBottom: 6 },
+  card: { padding: 14, borderRadius: 18, marginBottom: 10 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  title: { fontSize: 15, fontWeight: "800", textTransform: "capitalize" },
+  input: { width: 70, padding: 10, borderRadius: 12, textAlign: "center" },
 });
