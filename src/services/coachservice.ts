@@ -2,7 +2,94 @@ import { api } from "./planservice";
 
 export type Message = { id: string; role: "user" | "assistant" | "tool"; content: string };
 export type Conversation = { id: string; title: string; updated_at?: string };
-type ChatResponse = { conversationId: string; reply: string; assistantMessage?: Message };
+
+export type ActionStatus = "pending" | "confirmed" | "rejected" | "executed" | "expired" | "failed";
+
+export type PlanMeal = {
+  id: string;
+  slot: string;
+  recipeId: string;
+  title: string;
+  servings: number;
+  nutrition: { calories: number; proteinG: number; carbsG: number; fatG: number };
+};
+
+export type PlanDay = {
+  date?: string;
+  day: string;
+  meals?: PlanMeal[];
+  totals?: { calories: number; proteinG: number; carbsG: number; fatG: number };
+};
+
+export type DietPlanData = {
+  targets: { calories: number; proteinG: number; carbsG: number; fatG: number; waterMl: number };
+  days: PlanDay[];
+  warnings: string[];
+};
+
+export type WorkoutItem = {
+  id: string;
+  exerciseId: string;
+  slug: string;
+  name: string;
+  kind: "strength" | "cardio" | "mobility";
+  equipment: string;
+  primaryMuscles: string[];
+  sets?: number;
+  reps?: string;
+  restSeconds?: number;
+  durationMinutes?: number;
+  holdSeconds?: number;
+};
+
+export type WorkoutDay = {
+  date?: string;
+  day: string;
+  type: "workout" | "rest" | "mobility";
+  focus: string;
+  estMinutes: number;
+  items: WorkoutItem[];
+};
+
+export type WorkoutPlanData = {
+  split: string;
+  daysPerWeek: number;
+  days: WorkoutDay[];
+  warnings: string[];
+};
+
+export type PlanProposal = {
+  diet: DietPlanData;
+  workout: WorkoutPlanData;
+};
+
+export type PendingAction = {
+  id: string;
+  action_name: string;
+  status: ActionStatus;
+  payload: Record<string, unknown>;
+  expires_at: string | null;
+  execution_result: Record<string, unknown> | null;
+};
+
+export type ChatAction = {
+  type: "proposal";
+  actionId: string;
+  actionName: string;
+  status: ActionStatus;
+  expiresAt: string | null;
+  proposal: PlanProposal;
+};
+
+export type ChatSource = { title: string; uri: string };
+
+type ChatResponse = {
+  conversationId: string;
+  reply: string;
+  assistantMessage?: Message;
+  action?: ChatAction | null;
+  sources?: ChatSource[];
+};
 
 export const CoachService = {
   send: (message: string, conversationId?: string) =>
@@ -22,4 +109,6 @@ export const CoachService = {
   },
   rename: (id: string, title: string) => api(`/ai/conversations/${id}`, "PATCH", { title }),
   archive: (id: string) => api(`/ai/conversations/${id}`, "DELETE"),
+  confirmAction: (actionId: string) => api<PendingAction>(`/ai/actions/${actionId}/confirm`, "POST"),
+  rejectAction: (actionId: string) => api<PendingAction>(`/ai/actions/${actionId}/reject`, "POST"),
 };
