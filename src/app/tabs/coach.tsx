@@ -1,11 +1,11 @@
-import React, { useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Send, Sparkles, History, SquarePen, Pencil, Trash2, Check, X, Dumbbell, Utensils, HeartPulse, Play, ImageOff } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
 import { PressableScale } from "@/components/animated";
-import { CoachService, Conversation, Message, ChatAction } from "@/services/coachservice";
+import { CoachService, Conversation, Message, ChatAction, ChatAttachment } from "@/services/coachservice";
 import { PlanPreview } from "@/components/planpreview";
 
 const IDEAS = [
@@ -23,17 +23,32 @@ type Segment =
   | { kind: "text"; text: string }
   | { kind: "youtube"; url: string; id: string }
   | { kind: "image"; url: string }
-  | { kind: "link"; url: string };
+  | { kind: "link"; url: string }
+  | { kind: "table"; headers: string[]; rows: string[][] };
 
 function parseSegments(content: string): Segment[] {
   const segments: Segment[] = [];
   const lines = content.split("\n");
+  const cells = (line: string) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  const isTableSeparator = (line: string) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
 
-  lines.forEach((line, i) => {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = cells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+        rows.push(cells(lines[i]));
+        i += 1;
+      }
+      i -= 1;
+      segments.push({ kind: "table", headers, rows });
+      continue;
+    }
     const trimmed = line.trim();
     const video = /^(?:video|tutorial|recipe video):\s*(https?:\/\/\S+)/i.exec(trimmed);
     const image = /^(?:image|photo):\s*(https?:\/\/\S+)/i.exec(trimmed);
-
     if (video) {
       const url = video[1];
       const yt = YOUTUBE_RE.exec(url);
@@ -42,28 +57,25 @@ function parseSegments(content: string): Segment[] {
       segments.push({ kind: "image", url: image[1] });
     } else {
       const matches = [...trimmed.matchAll(URL_RE)];
-      if (!matches.length) {
-        segments.push({ kind: "text", text: line });
-      } else {
+      if (!matches.length) segments.push({ kind: "text", text: line });
+      else {
         let last = 0;
-        for (const m of matches) {
-          const before = trimmed.slice(last, m.index);
+        for (const match of matches) {
+          const before = trimmed.slice(last, match.index);
           if (before.trim()) segments.push({ kind: "text", text: before });
-          segments.push({ kind: "link", url: m[0] });
-          last = (m.index ?? 0) + m[0].length;
+          segments.push({ kind: "link", url: match[0] });
+          last = (match.index ?? 0) + match[0].length;
         }
         const after = trimmed.slice(last);
         if (after.trim()) segments.push({ kind: "text", text: after });
       }
     }
-
     if (i < lines.length - 1) segments.push({ kind: "text", text: "\n" });
-  });
-
+  }
   return segments;
 }
 
-function MessageBody({ content, mine }: { content: string; mine: boolean }) {
+function MessageBody({ content, mine, attachments = [] }: { content: string; mine: boolean; attachments?: ChatAttachment[] }) {
   const { colors } = useTheme();
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   const segments = parseSegments(content);
@@ -92,6 +104,31 @@ function MessageBody({ content, mine }: { content: string; mine: boolean }) {
       return;
     }
     flushText(`pre-${i}`);
+
+    if (seg.kind === "table") {
+      nodes.push(
+        <View key={`table-${i}`} style={s.tableList}>
+          {seg.rows.map((row, rowIndex) => (
+            <View key={`table-row-${rowIndex}`} style={[s.tableCard, { backgroundColor: mine ? "#00000012" : colors.background, borderColor: colors.muted }]}>
+              <Text style={{ color: mine ? "#FFF" : colors.text, fontWeight: "800", fontSize: 13, lineHeight: 18 }}>
+                {row[0] || `Item ${rowIndex + 1}`}
+              </Text>
+              {seg.headers.slice(1).map((header, cellIndex) => {
+                const value = row[cellIndex + 1]?.trim();
+                if (!value) return null;
+                return (
+                  <View key={`table-detail-${cellIndex}`} style={s.tableDetail}>
+                    <Text style={{ color: colors.secondary, fontSize: 10, fontWeight: "700", textTransform: "uppercase" }}>{header}</Text>
+                    <Text style={{ color: mine ? "#FFF" : colors.text, fontSize: 12, lineHeight: 17 }}>{value}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+        </View>,
+      );
+      return;
+    }
 
     if (seg.kind === "link") {
       nodes.push(
@@ -157,8 +194,52 @@ function MessageBody({ content, mine }: { content: string; mine: boolean }) {
 
   flushText("end");
 
+  attachments.forEach((attachment, index) => {
+    if (attachment.type === "image") {
+      nodes.push(
+        <View key={`image-group-${index}`} style={{ gap: 6 }}>
+          {attachment.groupTitle ? <Text style={{ color: mine ? "#FFF" : colors.text, fontSize: 12, fontWeight: "800" }}>{attachment.groupTitle}</Text> : null}
+          {failed[attachment.url] ? (
+            <View style={[s.chatImage, { backgroundColor: colors.muted, alignItems: "center", justifyContent: "center", gap: 6 }]}>
+              <ImageOff size={22} color={colors.secondary} />
+              <Text style={{ color: colors.secondary, fontSize: 11 }}>Photo unavailable</Text>
+            </View>
+          ) : (
+            <Image source={{ uri: attachment.url }} style={s.chatImage} contentFit="cover" transition={200} onError={() => markFailed(attachment.url)} />
+          )}
+        </View>,
+      );
+      return;
+    }
+    const youtubeId = attachment.type === "video" ? YOUTUBE_RE.exec(attachment.url)?.[1] : undefined;
+    nodes.push(
+      <PressableScale key={`source-${index}`} onPress={() => Linking.openURL(attachment.url)} style={[s.sourceCard, { backgroundColor: mine ? "#00000020" : colors.muted }]}>
+        {youtubeId ? <Image source={{ uri: `https://img.youtube.com/vi/${youtubeId}/mqdefault.jpg` }} style={s.thumb} contentFit="cover" /> : null}
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text numberOfLines={2} style={{ color: mine ? "#FFF" : colors.text, fontWeight: "700", fontSize: 12 }}>{attachment.groupTitle ?? attachment.title}</Text>
+          {attachment.groupTitle && attachment.title !== attachment.groupTitle ? <Text numberOfLines={1} style={{ color: mine ? "#FFFFFFCC" : colors.secondary, fontSize: 11 }}>{attachment.title}</Text> : null}
+          <Text numberOfLines={1} style={{ color: mine ? "#FFFFFFCC" : colors.secondary, fontSize: 11 }}>{new URL(attachment.url).hostname.replace(/^www\./, "")}</Text>
+        </View>
+        <Play size={17} color={mine ? "#FFF" : colors.orange} />
+      </PressableScale>,
+    );
+  });
+
   return <View style={{ gap: 8 }}>{nodes}</View>;
 }
+
+const cleanChatText = (text: string) => text.replace(/\*\*/g, "").replace(/^#+\s*/gm, "").replace(/^\s*[*-]\s+/gm, "• ");
+
+const ChatMessageRow = React.memo(function ChatMessageRow({ item }: { item: Message }) {
+  const { colors } = useTheme();
+  if (item.role === "tool") return null;
+  const mine = item.role === "user";
+  return (
+    <View style={[s.bubble, { alignSelf: mine ? "flex-end" : "flex-start", backgroundColor: mine ? colors.orange : colors.card }]}>
+      <MessageBody content={mine ? item.content : cleanChatText(item.content)} mine={mine} attachments={mine ? [] : item.metadata?.attachments} />
+    </View>
+  );
+});
 
 export default function CoachScreen() {
   const { colors } = useTheme();
@@ -172,8 +253,19 @@ export default function CoachScreen() {
   const [removing, setRemoving] = useState("");
   const [pendingAction, setPendingAction] = useState<ChatAction | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const list = useRef<FlatList>(null);
-  const atBottom = useRef(true);
+  const list = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      list.current?.scrollToEnd({ animated: false });
+      secondFrame = requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false }));
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      if (secondFrame) cancelAnimationFrame(secondFrame);
+    };
+  }, [messages.length]);
 
   const attempt = async (action: () => Promise<void>) => {
     setError("");
@@ -190,14 +282,15 @@ export default function CoachScreen() {
     const text = value.trim();
     if (!text || busy) return;
     const temp: Message = { id: `temp-${Date.now()}`, role: "user", content: text };
-    atBottom.current = true;
     setMessages((old) => [...old, temp]);
     setInput("");
     attempt(async () => {
       try {
         const r = await CoachService.send(text, chatId);
         setChatId(r.conversationId);
-        setMessages((old) => [...old, r.assistantMessage ?? { id: `a-${temp.id}`, role: "assistant", content: r.reply }]);
+        const assistantMessage = r.assistantMessage ?? { id: `a-${temp.id}`, role: "assistant" as const, content: r.reply };
+        if (r.attachments?.length) assistantMessage.metadata = { ...assistantMessage.metadata, attachments: r.attachments };
+        setMessages((old) => [...old, assistantMessage]);
         if (r.action) {
           setPendingAction(r.action);
         }
@@ -260,7 +353,6 @@ export default function CoachScreen() {
       setHistory(await CoachService.list());
     });
 
-  const clean = (t: string) => t.replace(/\*\*/g, "").replace(/^#+\s*/gm, "").replace(/^\s*[*-]\s+/gm, "• ");
   const iconButton = (label: string, Icon: typeof Send, onPress: () => void) => (
     <PressableScale accessibilityLabel={label} onPress={onPress} style={[s.icon, { backgroundColor: colors.card }]}>
       <Icon size={19} color={colors.orange} />
@@ -277,50 +369,40 @@ export default function CoachScreen() {
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <FlatList
+        <ScrollView
           ref={list}
-          data={messages}
-          keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: 16, gap: 10 }}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
-          onScroll={({ nativeEvent: n }) => (atBottom.current = n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - 80)}
-          onContentSizeChange={() => atBottom.current && list.current?.scrollToEnd()}
-          ListEmptyComponent={
-            busy ? null : (
-              <View style={{ gap: 10 }}>
-                {IDEAS.map(({ Icon, text }) => (
-                  <PressableScale key={text} onPress={() => send(text)} style={[s.idea, { backgroundColor: colors.card }]}>
-                    <Icon size={20} color={colors.orange} />
-                    <Text style={{ color: colors.text, fontWeight: "600" }}>{text}</Text>
-                  </PressableScale>
-                ))}
-              </View>
-            )
-          }
-          renderItem={({ item }) => {
-            if (item.role === "tool") return null;
-            const mine = item.role === "user";
-            return (
-              <View style={[s.bubble, { alignSelf: mine ? "flex-end" : "flex-start", backgroundColor: mine ? colors.orange : colors.card }]}>
-                <MessageBody content={mine ? item.content : clean(item.content)} mine={mine} />
-              </View>
-            );
+          onContentSizeChange={() => {
+            requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false }));
           }}
-          ListFooterComponent={
-            <>
-              {pendingAction && (
-                <PlanPreview
-                  proposal={pendingAction.proposal}
-                  expiresAt={pendingAction.expiresAt}
-                  onConfirm={confirmAction}
-                  onReject={rejectAction}
-                  busy={actionBusy}
-                />
-              )}
-              {busy && <ActivityIndicator color={colors.orange} style={{ margin: 12 }} />}
-            </>
-          }
-        />
+          onLayout={() => {
+            requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false }));
+          }}
+        >
+          {messages.length === 0 && !busy ? (
+            <View style={{ gap: 10 }}>
+              {IDEAS.map(({ Icon, text }) => (
+                <PressableScale key={text} onPress={() => send(text)} style={[s.idea, { backgroundColor: colors.card }]}>
+                  <Icon size={20} color={colors.orange} />
+                  <Text style={{ color: colors.text, fontWeight: "600" }}>{text}</Text>
+                </PressableScale>
+              ))}
+            </View>
+          ) : null}
+          {messages.map((item) => <ChatMessageRow key={item.id} item={item} />)}
+          {pendingAction ? (
+            <PlanPreview
+              proposal={pendingAction.proposal}
+              expiresAt={pendingAction.expiresAt}
+              onConfirm={confirmAction}
+              onReject={rejectAction}
+              busy={actionBusy}
+            />
+          ) : null}
+          {busy && <ActivityIndicator color={colors.orange} style={{ margin: 12 }} />}
+        </ScrollView>
 
         {error ? <Text style={[s.error, { color: colors.danger }]}>⚠ {error}</Text> : null}
         <View style={s.inputRow}>
@@ -382,6 +464,10 @@ const s = StyleSheet.create({
   videoCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 8, borderRadius: 12 },
   thumb: { width: 84, height: 52, borderRadius: 8, backgroundColor: "#00000030" },
   chatImage: { width: "100%", height: 160, borderRadius: 12, backgroundColor: "#00000015" },
+  sourceCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 9, borderRadius: 12, minHeight: 58 },
+  tableList: { gap: 7 },
+  tableCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 8, gap: 6 },
+  tableDetail: { gap: 1 },
   error: { paddingHorizontal: 16, fontSize: 12 },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 10, padding: 12 },
   input: { flex: 1, maxHeight: 120, minHeight: 46, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 12 },

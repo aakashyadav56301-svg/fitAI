@@ -1,6 +1,17 @@
 import { api } from "./planservice";
 
-export type Message = { id: string; role: "user" | "assistant" | "tool"; content: string };
+export type ChatAttachment = {
+  type: "image" | "video" | "youtube_search" | "source";
+  url: string;
+  title: string;
+  groupTitle?: string;
+};
+export type Message = {
+  id: string;
+  role: "user" | "assistant" | "tool";
+  content: string;
+  metadata?: { attachments?: ChatAttachment[]; [key: string]: unknown };
+};
 export type Conversation = { id: string; title: string; updated_at?: string };
 
 export type ActionStatus = "pending" | "confirmed" | "rejected" | "executed" | "expired" | "failed";
@@ -89,6 +100,7 @@ type ChatResponse = {
   assistantMessage?: Message;
   action?: ChatAction | null;
   sources?: ChatSource[];
+  attachments?: ChatAttachment[];
 };
 
 export const CoachService = {
