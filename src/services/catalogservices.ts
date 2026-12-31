@@ -27,4 +27,8 @@ export const CatalogService = {
   food: (id: string) => apiGet<Food>(`/foods/${id}`),
   recipes: (p: Params) => apiGet<Page<Recipe>>("/recipes", p),
   recipe: (id: string) => apiGet<Recipe>(`/recipes/${id}`),
+  // AI-generated content for this user's profile (generated on first use, refresh=1 regenerates)
+  aiExercises: (p: Params) => apiGet<Page<Exercise>>("/exercises/ai", p),
+  aiFoods: (p: Params) => apiGet<Page<Food>>("/foods/ai", p),
+  aiRecipes: (p: Params) => apiGet<Page<Recipe>>("/recipes/ai", p),
 };

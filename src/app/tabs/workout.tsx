@@ -10,7 +10,7 @@ import { api, today } from "@/services/planservice";
 import { FadeIn, PressableScale } from "@/components/animated";
 import { Button, Warnings } from "@/components/planui";
 import { raised } from "@/utils/raised";
-import { BodyScan } from "@/components/bodyscan";
+import { Workout3DViewer } from "@/components/Workout3DViewer";
 
 export default function WorkoutScreen() {
   const { colors } = useTheme();
@@ -23,6 +23,20 @@ export default function WorkoutScreen() {
   const [busy, setBusy] = useState(true);
   const [q, setQ] = useState("");
   const [focusId, setFocusId] = useState("");
+  const [regen, setRegen] = useState(0); // nonce that re-fetches the AI exercise list
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Forces a fresh Groq generation for this user's profile, then reloads the list
+  const refreshAi = async () => {
+    setRefreshing(true);
+    try {
+      await api("/exercises/ai?refresh=1");
+      setRegen((n) => n + 1);
+    } catch (e: any) {
+      Alert.alert("AI content", e.message);
+    }
+    setRefreshing(false);
+  };
   const run = useCallback(async (action?: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -79,6 +93,7 @@ export default function WorkoutScreen() {
     });
 
   const shown = session?.day ?? day;
+  const focusedItem = shown?.items?.find((item: any) => item.id === focusId) ?? shown?.items?.[0];
   const header = (
     <View>
       <Text style={[s.heading, { color: colors.text }]}>Workouts</Text>
@@ -89,7 +104,10 @@ export default function WorkoutScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top"]}>
       {tab === "exercises" ? (
-        <CatalogList type="exercise" header={<View>{header}<Search value={q} onChange={setQ} /></View>} fetcher={CatalogService.recommended} params={{ q }}
+        <CatalogList type="exercise" header={<View>{header}<Search value={q} onChange={setQ} /><PressableScale accessibilityLabel="Regenerate with AI" disabled={refreshing} onPress={refreshAi} style={[s.refreshRow, { backgroundColor: colors.muted }]}>
+          <RefreshCw color={colors.text} size={14} />
+          <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>{refreshing ? "Generating with AI…" : "Regenerate with AI"}</Text>
+        </PressableScale></View>} fetcher={CatalogService.aiExercises} params={{ q, v: regen }}
           render={(e) => ({ title: e.name, subtitle: `${e.level} • ${e.equipment ?? "no equipment"}`, image: e.images?.[0] })} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
@@ -105,10 +123,22 @@ export default function WorkoutScreen() {
             </Text>
           )}
 
-          {shown?.items?.length > 0 && (
-            <BodyScan
-              muscles={(shown.items.find((x: any) => x.id === focusId) ?? shown.items[0]).primaryMuscles}
-            />
+          {focusedItem && (
+            <View style={s.viewer}>
+              <Workout3DViewer
+                isVisible
+                exercise={{
+                  id: focusedItem.exerciseId,
+                  name: focusedItem.name,
+                  kind: focusedItem.kind || "strength",
+                  equipment: focusedItem.equipment ? [focusedItem.equipment] : [],
+                  sets: focusedItem.sets,
+                  reps: focusedItem.reps,
+                  durationMinutes: focusedItem.durationMinutes,
+                  holdSeconds: focusedItem.holdSeconds,
+                }}
+              />
+            </View>
           )}
 
           {shown?.items?.map((item: any, i: number) => (
@@ -149,14 +179,17 @@ export default function WorkoutScreen() {
           {shown && (session ? <Button label="Finish workout" disabled={busy} onPress={finish} /> : <Button label="Start workout" disabled={busy} onPress={() => start()} />)}
         </ScrollView>
       )}
+
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
   heading: { fontSize: 26, fontWeight: "900", marginBottom: 6 },
+  refreshRow: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, marginBottom: 4 },
   card: { padding: 14, borderRadius: 18, marginBottom: 10 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { fontSize: 15, fontWeight: "800", textTransform: "capitalize" },
   input: { width: 70, padding: 10, borderRadius: 12, textAlign: "center" },
+  viewer: { height: 340, marginBottom: 12, overflow: "hidden", borderRadius: 18 },
 });

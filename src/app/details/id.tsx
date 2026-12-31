@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeft, Flame, Beef, Wheat, Droplets, Clock3, Utensils, Dumbbell, Circle, CircleCheck } from "lucide-react-native";
+import { ArrowLeft, Flame, Beef, Wheat, Droplets, Clock3, Utensils, Dumbbell, Circle, CircleCheck, PlayCircle } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
 import { FadeIn, PressableScale } from "@/components/animated";
 import { imageUri } from "@/components/catelog";
@@ -110,6 +110,37 @@ export default function Details() {
             </View>
           </FadeIn>
 
+          {(type === "exercise" || type === "recipe") && (
+            <FadeIn delay={100}>
+              <PressableScale
+                accessibilityLabel="Watch on YouTube"
+                onPress={() => {
+                  const query =
+                    type === "exercise"
+                      ? `${data.name ?? data.title} exercise tutorial`
+                      : `${data.title} cooking recipe`;
+                  const url =
+                    data.videoUrl ||
+                    `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+                  Linking.openURL(url);
+                }}
+                style={[card, s.videoRow, { backgroundColor: colors.card }]}
+              >
+                <PlayCircle color={colors.orange} size={28} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>
+                    {data.videoUrl ? "Watch tutorial on YouTube" : "Find tutorial on YouTube"}
+                  </Text>
+                  <Text style={{ color: colors.secondary, fontSize: 11, marginTop: 2 }}>
+                    {data.videoUrl
+                      ? "Opens the demo video for this exercise"
+                      : `Searches YouTube for “${type === "exercise" ? data.name ?? data.title : data.title}”`}
+                  </Text>
+                </View>
+              </PressableScale>
+            </FadeIn>
+          )}
+
           {type === "food" && data.servings?.length ? (
             <FadeIn delay={80} style={s.wrap}>
               {pill("100 g", serving === -1, () => setServing(-1))}
@@ -176,4 +207,5 @@ const s = StyleSheet.create({
   macro: { flex: 1, alignItems: "center", gap: 4, paddingHorizontal: 4 },
   section: { fontSize: 17, fontWeight: "800", marginBottom: 10 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 },
+  videoRow: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

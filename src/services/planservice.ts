@@ -8,7 +8,8 @@ export const today = () => {
 };
 
 const DEFAULT_TIMEOUT = 10_000;
-const AI_TIMEOUT = 30_000; // AI generation can take longer
+const AI_TIMEOUT = 60_000; // AI chat can take longer
+const PLAN_TIMEOUT = 180_000; // Plan generation (per-day AI calls, rate-limit waits, image search) takes minutes
 
 async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
@@ -28,8 +29,9 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: nu
 
 export async function api<T = any>(path: string, method = "GET", body?: object, timeoutMs = DEFAULT_TIMEOUT): Promise<T> {
   const session = await tokenStorage.getSession();
+  const isPlanGenerate = path.startsWith("/plans/generate");
   const isAiPath = path.startsWith("/ai/");
-  const timeout = isAiPath ? AI_TIMEOUT : timeoutMs;
+  const timeout = isPlanGenerate ? PLAN_TIMEOUT : isAiPath ? AI_TIMEOUT : timeoutMs;
 
   const res = await fetchWithTimeout(`${BASE_URL}${path}`, {
     method,
