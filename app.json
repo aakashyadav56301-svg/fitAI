@@ -34,7 +34,11 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "@yosefsabag/mediapipe-pose",
+        "Allow FitAI to use the camera for live workout posture tracking."
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

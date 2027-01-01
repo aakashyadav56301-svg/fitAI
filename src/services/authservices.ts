@@ -182,15 +182,33 @@ export const AuthService = {
   },
 
   // LOGIN
-  login(email: string, password: string) {
-    return request<{
+  async login(email: string, password: string) {
+    const result = await request<{
       otpRequired: boolean;
-      email: string;
-      otpExpiresInSeconds: number;
+      email?: string;
+      otpExpiresInSeconds?: number;
+      session?: Session;
+      user?: AuthUser;
+      onboardingCompleted?: boolean;
     }>("/auth/login", "POST", {
       email: email.trim().toLowerCase(),
       password,
     });
+
+    // Some backend configurations issue a session immediately instead of
+    // requiring email OTP. Persist it before the app makes authenticated calls.
+    if (!result.otpRequired) {
+      if (!result.session?.accessToken || !result.session.refreshToken) {
+        throw new AuthError(
+          "The login response did not include a valid session.",
+          502,
+          { code: "INVALID_SESSION_RESPONSE" }
+        );
+      }
+      await tokenStorage.saveSession(result.session);
+    }
+
+    return result;
   },
 
   // LOGIN OTP VERIFICATION

@@ -1,9 +1,10 @@
 
 import React, { useState } from "react";
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from "react-native";
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Camera, Image, Video, ScanFace, ShieldCheck, Activity, ChevronRight } from "lucide-react-native";
+import { Camera, Image, Video, ScanFace, ShieldCheck, Activity } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
+import { router } from "expo-router";
 
 export default function PostureScreen() {
   const { colors } = useTheme();
@@ -64,7 +65,7 @@ export default function PostureScreen() {
         })}
 
         <TouchableOpacity
-          onPress={() => Alert.alert("Coming soon", "Camera and AI posture analysis will be connected in the next development phase.")}
+          onPress={() => router.push("/posture-workout")}
           style={[s.startButton, { backgroundColor: colors.orange }]}
         >
           <Camera color="#FFFFFF" size={20} />
@@ -76,7 +77,7 @@ export default function PostureScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[s.optionTitle, { color: colors.text }]}>Privacy-conscious analysis</Text>
             <Text style={[s.optionDesc, { color: colors.secondary }]}>
-              We'll design posture processing to run on-device where supported.
+              We&apos;ll design posture processing to run on-device where supported.
             </Text>
           </View>
         </View>

@@ -30,6 +30,7 @@ import { router } from "expo-router";
 
 import { useTheme } from "@/constants/themecontext";
 import { AuthService, AuthError } from "@/services/authservices";
+import { ProfileService } from "@/services/profileservice";
 import { authDraft } from "@/utils/authdraft";
 import { profileStorage } from "@/utils/profilestorage";
 
@@ -104,15 +105,24 @@ export default function LoginScreen() {
         });
       } else {
         authDraft.clearLogin();
-        await profileStorage.setActiveEmail(cleanEmail);
-        const isComplete = await profileStorage.isProfileComplete(cleanEmail);
+        const userEmail = result.user?.email || result.email || cleanEmail;
+        await profileStorage.setActiveEmail(userEmail);
+
+        // Use backend onboarding state. Local profile cache can be empty on a
+        // new install even when this account already completed onboarding.
+        let isComplete = result.onboardingCompleted;
+        if (isComplete === undefined) {
+          const profile = await ProfileService.getProfile();
+          isComplete = profile.onboardingCompleted;
+          await profileStorage.saveProfileResponse(userEmail, profile);
+        }
 
         if (isComplete) {
           router.replace("/tabs/home");
         } else {
           router.replace({
             pathname: "/auth/complete-profile",
-            params: { email: cleanEmail },
+            params: { email: userEmail },
           });
         }
       }
