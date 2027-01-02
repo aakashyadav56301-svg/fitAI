@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import {
   UserRound, Settings, Target, TrendingUp, Moon, Sun,
-  Smartphone, ChevronRight, LogOut, Shield, Bell, Pencil,
+  Smartphone, ChevronRight, LogOut, Shield, Bell, Pencil, Watch,
 } from "lucide-react-native";
 import { useTheme } from "@/constants/themecontext";
 import type { ThemePreference } from "@/constants/theme";
@@ -285,6 +285,19 @@ export default function ProfileScreen() {
 
         <Text style={[s.section, { color: colors.text }]}>Account</Text>
         <View style={[s.menuCard, { backgroundColor: colors.card }]}>
+          <TouchableOpacity
+            onPress={() => router.push("/wearables")}
+            style={[s.menuItem, { borderBottomColor: colors.border }]}
+          >
+            <View style={[s.menuIcon, { backgroundColor: colors.orange + "18" }]}>
+              <Watch color={colors.orange} size={20} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.menuTitle, { color: colors.text }]}>Wearables</Text>
+              <Text style={[s.menuSubtitle, { color: colors.secondary }]}>Connect Health Connect and view readings</Text>
+            </View>
+            <ChevronRight size={19} color={colors.secondary} />
+          </TouchableOpacity>
           {menu.map((item) => {
             const Icon = item.icon;
             return (

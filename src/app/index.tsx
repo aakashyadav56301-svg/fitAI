@@ -176,7 +176,7 @@ export default function SplashScreen() {
               transform: [{ translateY: text.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }],
             }}
           >
-            <Text style={styles.title}>FITTRACK</Text>
+            <Text style={styles.title}>FITAI</Text>
             <Text style={styles.subtitle}>Your fitness. Your journey.</Text>
           </Animated.View>
 
